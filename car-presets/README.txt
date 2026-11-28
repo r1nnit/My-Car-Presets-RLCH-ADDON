@@ -1,0 +1,39 @@
+My Car Presets - addon for RLC Hub Addon Manager
+================================================
+Author: r1nnit   Version: 2.7.4   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
+
+- Adds a "Presets" tab (next to Setup) for YOUR OWN car.
+- Make up to 8 presets: decal, wheels, rocket boost, antenna, topper, paint finish, accent finish, engine audio,
+  trail, goal explosion and player anthem, with a paint for each slot that takes one. Rename, duplicate, delete.
+- Equip one (the star). Before each career game, the game's own BakkesMod plugin puts the equipped preset on your
+  car with BakkesMod's item mod, and gives you your own car back after. Only you see it.
+- Blue team / Orange team: a preset can be different on each team, like in Rocket League. What you set on the
+  blue team is also worn on orange, except what you change on the Orange team tab (marked "orange only", with
+  "Same as blue" to undo it).
+- Colours: a primary and an accent colour for each team, picked from Rocket League's own swatch grids (or left on
+  "Your own"). An accent colour needs a primary colour (here, or your own in the item mod). Wearing the club kit
+  uses the club's colours instead.
+- A slot left on "Your own" keeps what you already drive. The body is the car in your Rocket League garage.
+- Preview: pictures of everything the preset puts on, with your garage body. They come from RL Garage
+  (rocket-league.com), painted when RL Garage has the painted version. Only the pictures a preset shows are
+  downloaded (needs internet), then kept on your PC in the app's data folder (car-presets-pictures).
+  Turn them off with "Item pictures". About 1 item in 70 has no picture.
+- "From a pro": start a preset from a pro's real look. Search any pro (the pros of your career are listed first),
+  see their looks and add one as a preset. Two sources: Matiyo's "Pro presets" addon (looks read from replays, most
+  used first; its data file is read where it is, not copied or changed, and it does not have to be on in your save)
+  and the game's own RLCS car designs (for pros with no replays, like jstn.). Without Matiyo's addon, only the
+  game's designs are offered. Looks bring both teams exactly as the pro had them. Only looks from replays have colours: the game's RLCS
+  designs (and pros marked "designs only", like jstn.) keep your own colours. A look made for another car keeps
+  its decal only on that car.
+- Optional: wear your club's colours and decal. You can also turn it off for career matches.
+- Bots, the hub's pro presets and the "Pro presets" addon are not touched.
+- Needs BakkesMod (with its item mod) like the rest of the hub's in-game features.
+- Saved in the career (state.hubPlusData["car-presets"]). Can be added to a running career from the Setup tab.
+
+Credits: pro looks come from RLCareerProPresets by Matiyo (MIT license, https://github.com/Managone/RLCareerProPresets),
+read from the "Pro presets" addon, and RL Career Hub's own pro presets (RLCS car designs). Colour swatches
+(colors.json): RLBotGUI by the RLBot Community (MIT license, https://github.com/RLBot/RLBotGUI). Item pictures: RL Garage (rocket-league.com).
+
+Install: put the "car-presets" folder in Documents\RLC Hub Addon Manager\addons, restart RLC Hub Addon Manager,
+then turn "My Car Presets" on when you create a new career (or add it to a save from the Setup tab).
+Problems are written to addons\_hubplus.log.
