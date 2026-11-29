@@ -176,8 +176,82 @@ module.exports = function (hub) {
     hub.log("could not wrap lockerBeforeLoad: " + (e && e.message));
   }
 
+  // ---- training drills (player careers) ----
+  // The game only asks its plugin for the Locker car before career games. Drills are started by the hub in
+  // their own way, so the equipped preset is armed here too: locker.txt is written when the drill starts, and
+  // "rlcareer_locker" is sent once BakkesMod answers in the training game (again after the drill restarts the
+  // course). The plugin then gives your own car settings back when the training game ends, like after a match.
+  let drillsWrapped = null;
+  let drillWatch = null;
+  function drillTraining(state) {
+    const data = mine(state);
+    if (!data.on || game("LOCKER_READY")) return false;
+    const fileOf = game("bmDataFile");
+    const file = typeof fileOf === "function" ? fileOf("locker.txt") : null;
+    if (!file) return false;
+    // A home game for your club, so "Wear my club's colours and decal" works in training too.
+    const match = { id: "training", homeId: state.userTeamId, awayId: null, training: true };
+    let code = "";
+    try { code = codeFor(state, match); } catch (e) { hub.log("training code not made: " + e.message); code = ""; }
+    if (!code) return false;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, code + "\n", "utf8");
+    return true;
+  }
+  function watchDrill(drills) {
+    if (drillWatch) clearInterval(drillWatch);
+    const started = Date.now();
+    let round = 0, sentRound = -1, lastPhase = null, busy = false;
+    const me = setInterval(async () => {
+      let st = null;
+      try { st = drills.status(); } catch (e) { st = null; }
+      const done = !st || !st.running || Date.now() - started > 30 * 60 * 1000;
+      if (done) { clearInterval(me); if (drillWatch === me) drillWatch = null; return; }
+      const phase = st.phase;
+      if (phase === "loading" && lastPhase && lastPhase !== "loading" && lastPhase !== "launching") round++; // course restarted
+      lastPhase = phase;
+      if (busy || sentRound === round || (phase !== "launching" && phase !== "loading")) return;
+      const send = game("rconSend");
+      if (typeof send !== "function") return;
+      busy = true;
+      try {
+        await send(["rcon_refresh_allowed", "rlcareer_locker"], 2500);
+        sentRound = round;
+        hub.log(round ? "your preset is back on after the course restart" : "your preset is on for training");
+      } catch (e) { /* BakkesMod not in the game yet: try again next second */ }
+      busy = false;
+    }, 1000);
+    if (me.unref) me.unref();
+    drillWatch = me;
+  }
+  function wrapDrills() {
+    let drills = null;
+    try { drills = game("drills"); } catch (e) { drills = null; }
+    if (!drills || drillsWrapped === drills || typeof drills.start !== "function" || typeof drills.status !== "function") return;
+    drillsWrapped = drills;
+    try {
+      hub.wrap(drills, () => {
+        const orig = drills.start;
+        drills.start = function () {
+          let busy = false;
+          try { busy = !!drills.status().running; } catch (e) { busy = false; }
+          const out = orig.apply(this, arguments);
+          try {
+            const state = hub.state();
+            if (!busy && state && drillTraining(state)) watchDrill(drills);   // not when a drill was already running
+          } catch (e) { hub.log("training: " + (e && e.message)); }
+          return out;
+        };
+      });
+    } catch (e) {
+      hub.log("could not wrap the drills: " + (e && e.message));
+    }
+  }
+  wrapDrills();
+
   // ---- data for the game window ----
   hub.onSnapshot((snap, state) => {
+    wrapDrills();   // the drills are made once the game has started: wrap them as soon as they exist
     const lk = locker();
     let body = 0;
     try { const f = game("drivenBody"); body = typeof f === "function" ? f() : 0; } catch (e) { body = 0; }

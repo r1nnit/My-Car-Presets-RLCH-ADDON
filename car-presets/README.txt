@@ -1,12 +1,14 @@
 My Car Presets - addon for RLC Hub Addon Manager
 ================================================
-Author: r1nnit   Version: 2.7.5   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
+Author: r1nnit   Version: 2.7.6   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
 
 - Adds a "Presets" tab (next to Setup) for YOUR OWN car.
 - Make up to 8 presets: decal, wheels, rocket boost, antenna, topper, paint finish, accent finish, engine audio,
   trail, goal explosion and player anthem, with a paint for each slot that takes one. Rename, duplicate, delete.
 - Equip one (the star). Before each career game, the game's own BakkesMod plugin puts the equipped preset on your
   car with BakkesMod's item mod, and gives you your own car back after. Only you see it.
+- Training drills (player careers) use the equipped preset too, and get it back after the drill restarts the course.
+  Known limit: in training the items go on, but the preset's colours may not (drills run in free play).
 - Blue team / Orange team: a preset can be different on each team, like in Rocket League. What you set on the
   blue team is also worn on orange, except what you change on the Orange team tab (marked "orange only", with
   "Same as blue" to undo it).
