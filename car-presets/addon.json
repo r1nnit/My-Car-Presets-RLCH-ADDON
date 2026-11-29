@@ -2,7 +2,7 @@
   "id": "car-presets",
   "name": "My Car Presets",
   "author": "r1nnit",
-  "version": "2.7.4",
+  "version": "2.7.5",
   "description": "A Presets tab for your own car: make up to 8 presets (decal, wheels, boost, trail, goal explosion, finishes, paints...), start from a pro's real look, and equip one for your career matches.",
   "game": "0.2.0-beta.35",
   "main": "main.js",

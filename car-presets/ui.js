@@ -466,8 +466,9 @@
   var css = document.createElement("style");
   css.textContent =
     ".cp-scroll{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:4px}" +
-    ".btn.cp-delete{background:var(--red-fill,#c62733);border-color:var(--red-fill,#c62733);color:var(--red-ink,#fff)}" +
-    ".btn.cp-delete:hover{background:var(--red-deep,#a81f2a);border-color:var(--red-deep,#a81f2a)}" +
+    // Fixed colours: the Delete button stays red and "From a pro" stays gold whatever theme or menu colours are on.
+    ".btn.cp-delete,.btn.cp-delete:not(.primary):not(.ghost){background:#c62733!important;border-color:#c62733!important;color:#fff!important;box-shadow:none!important}" +
+    ".btn.cp-delete:hover,.btn.cp-delete:not(.primary):not(.ghost):hover{background:#a81f2a!important;border-color:#a81f2a!important;color:#fff!important}" +
     ".cp-equipped{font-weight:600;padding:4px 8px;white-space:nowrap}" +
     ".cp-options{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0}" +
     ".cp-check{display:flex;align-items:center;gap:6px;cursor:pointer}" +
@@ -494,10 +495,10 @@
     ".cp-tv{font-weight:600;font-size:.85em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     ".cp-tp{display:flex;justify-content:center;align-items:center;gap:4px;margin-top:2px}" +
     ".cp-ownlist{font-size:.8em;opacity:.55;margin-top:8px}" +
-    ".ptab.cp-pro-tab{margin-left:auto;background:linear-gradient(180deg,#f7d774,#d4a017);border-color:#b8860b;color:#1a1300;font-weight:700}" +
-    ".ptab.cp-pro-tab:hover{background:linear-gradient(180deg,#ffe28a,#e0ad1f);border-color:#c8960f;color:#000}" +
-    ".ptab.cp-pro-tab.active{background:linear-gradient(180deg,#e0b43a,#b8860b);border-color:#8a6508;color:#000;box-shadow:0 0 0 2px rgba(247,215,116,.35)}" +
-    ".cp-pro-star{color:#000}" +
+    ".ptab.cp-pro-tab{margin-left:auto;background:linear-gradient(180deg,#f7d774,#d4a017)!important;border-color:#b8860b!important;color:#1a1300!important;font-weight:700;opacity:1!important}" +
+    ".ptab.cp-pro-tab:hover{background:linear-gradient(180deg,#ffe28a,#e0ad1f)!important;border-color:#c8960f!important;color:#000!important}" +
+    ".ptab.cp-pro-tab.active{background:linear-gradient(180deg,#e0b43a,#b8860b)!important;border-color:#8a6508!important;color:#000!important;box-shadow:0 0 0 2px rgba(247,215,116,.35)!important}" +
+    ".cp-pro-star{color:#000!important}" +
     ".cp-pro{margin:10px 0}" +
     ".cp-pro-names{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:150px;overflow:auto}" +
     ".cp-pro-names .locker-item{width:auto}" +
