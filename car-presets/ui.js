@@ -218,6 +218,47 @@
     return '<i class="cp-swatch" style="background:' + PAINT_HEX[paint] + '" title="' + esc(tl(PAINTS[paint] || "")) + '"></i>' +
       '<span class="cp-paintname">' + esc(tl(PAINTS[paint] || "")) + "</span>";
   }
+  // ---- which paints an item comes in (RL Garage, through main.js) ----
+  var paintCache = {};  // key -> { paintable, missing } | false (unknown) ; missing = not asked yet
+  var paintAsking = false;
+  function paintKey(slot, name) { return slot + "|" + name + (slot === "decal" ? "|" + ownBody() : ""); }
+  function paintRule(slot, name) { return paintCache[paintKey(slot, name)] || null; }
+  // The paint actually shown for an item: none when it can't be painted, or doesn't come in that paint.
+  function shownPaint(o, it) {
+    if (!o.paint || !it || !it.paint) return 0;
+    var r = paintRule(o.key, it.name || nameOf(o.list, it.id));
+    if (r && (r.paintable === false || r.missing.indexOf(it.paint) >= 0)) return 0;
+    return it.paint;
+  }
+  async function askPaints() {
+    if (paintAsking || !picsOn() || tab !== TAB || !cat) return;
+    var c = current();
+    if (!c) return;
+    var items = worn(c.preset, team);
+    var need = [];
+    cat.order.forEach(function (o) {
+      var it = items[o.key];
+      if (!o.paint || !it) return;
+      var nm = it.name || nameOf(o.list, it.id);
+      var k = paintKey(o.key, nm);
+      if (!(k in paintCache) && !need.some(function (w) { return w.key === k; })) need.push({ key: k, slot: o.key, name: nm });
+    });
+    if (!need.length) return;
+    paintAsking = true;
+    var res = null;
+    try { res = await hubPlus.call(ID, "paints", { items: need }); } catch (e) { res = null; }
+    paintAsking = false;
+    var got = (res && res.ok && res.result && res.result.paints) || {};
+    var changed = false;
+    need.forEach(function (w) {
+      var v = got[w.key];
+      paintCache[w.key] = v && typeof v.paintable === "boolean" ? { paintable: v.paintable, missing: v.missing || [] } : false;
+      if (paintCache[w.key]) changed = true;
+    });
+    if (changed && tab === TAB) render();
+    askPaints();
+  }
+
   // ---- item pictures (RL Garage, through main.js) ----
   var picCache = {};   // key -> data URL | false (none) ; missing = not asked yet
   var picAsking = false;
@@ -231,7 +272,7 @@
     var items = worn(c.preset, team);
     cat.order.forEach(function (o) {
       var it = items[o.key];
-      if (it) out.push({ slot: o.key, name: it.name || nameOf(o.list, it.id), paint: o.paint ? it.paint || 0 : 0 });
+      if (it) out.push({ slot: o.key, name: it.name || nameOf(o.list, it.id), paint: shownPaint(o, it) });
     });
     out.forEach(function (w) { w.key = picKey(w.slot, w.name, w.paint); });
     return out;
@@ -278,7 +319,7 @@
         var it = worn(p, team)[o.key];
         if (!it) { own.push(tl(SLOT_NAME[o.key] || o.key)); return; }
         var nm = it.name || nameOf(o.list, it.id);
-        var pt = o.paint ? it.paint || 0 : 0;
+        var pt = shownPaint(o, it);
         tiles.push(tileHtml2(tl(SLOT_NAME[o.key] || o.key), nm, picKey(o.key, nm, pt), pt));
       });
       if (p.colors) {
@@ -294,7 +335,7 @@
         cat.order.map(function (o) {
           var it = worn(p, team)[o.key];
           return '<div class="cp-line' + (it ? "" : " cp-own") + '"><span class="cp-k">' + esc(tl(SLOT_NAME[o.key] || o.key)) + "</span>" +
-            '<span class="cp-v">' + (it ? esc(it.name || nameOf(o.list, it.id)) + (o.paint ? " " + swatch(it.paint) : "") : esc(tl("Your own"))) + "</span></div>";
+            '<span class="cp-v">' + (it ? esc(it.name || nameOf(o.list, it.id)) + (shownPaint(o, it) ? " " + swatch(shownPaint(o, it)) : "") : esc(tl("Your own"))) + "</span></div>";
         }).join("") +
         '<div class="cp-line' + (p.colors ? "" : " cp-own") + '"><span class="cp-k">' + esc(tl("Colours")) + '</span><span class="cp-v">' +
         (p.colors ? teamRows(team).map(function (r) { return chip(colorOf(p, r.key), tl(r.label)); }).join("") : esc(tl("Your own"))) + "</span></div>";
@@ -408,11 +449,13 @@
     var rows = cat.order.map(function (o) {
       var it = items[o.key];
       var only = orangeOnly(p, o.key);
-      var paint = o.paint && it
-        ? '<select class="sf-select locker-paint" data-cp-paint="' + o.key + '">' + PAINTS.map(function (n, i) {
+      var rule = it && o.paint ? paintRule(o.key, it.name || nameOf(o.list, it.id)) : null;
+      var paint = !(o.paint && it) ? ""
+        : rule && rule.paintable === false ? '<span class="cp-nopaint">' + esc(tl("Can't be painted")) + "</span>"
+        : '<select class="sf-select locker-paint" data-cp-paint="' + o.key + '">' + PAINTS.map(function (n, i) {
+          if (rule && i > 0 && rule.missing.indexOf(i) >= 0 && (it.paint || 0) !== i) return "";   // doesn't come in it
           return '<option value="' + i + '"' + ((it.paint || 0) === i ? " selected" : "") + ">" + esc(tl(n)) + "</option>";
-        }).join("") + "</select>"
-        : "";
+        }).join("") + "</select>";
       return '<tr class="' + (pick === o.key ? "on" : "") + '"><td class="l locker-slot">' + esc(tl(SLOT_NAME[o.key] || o.key)) + "</td>" +
         '<td class="l">' + (it ? "<b>" + esc(it.name || nameOf(o.list, it.id)) + "</b>" : '<span class="locker-own">' + esc(tl("Your own")) + "</span>") +
         (only ? ' <span class="cp-only">' + esc(tl("orange only")) + "</span>" : "") + "</td>" +
@@ -481,6 +524,11 @@
     ".cp-own .cp-v{font-weight:400;opacity:.5}" +
     ".cp-swatch{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,.35)}" +
     ".cp-paintname{font-weight:400;font-size:.85em;opacity:.75}" +
+      ".cp-nopaint{font-size:.85em;opacity:.65;font-style:italic}" +
+      ".cp-series{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:10px 0 12px;font-weight:600}" +
+      ".cp-series label{display:inline-flex;align-items:center;gap:10px;margin:0}" +
+      ".cp-series select{min-width:180px;width:auto}" +
+      ".cp-series-note{font-size:.85em;font-weight:400;opacity:.7}" +
     ".cp-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}" +
     ".cp-sheet-head .cp-sheet-title{margin:0}" +
     ".cp-small{font-size:.8em;opacity:.8}" +
@@ -564,6 +612,7 @@
       if (tab === TAB && career()) {
         restoreScroll();
         setTimeout(askPictures, 0);
+        setTimeout(askPaints, 0);
       }
       return origPlace.apply(this, arguments);
     };
@@ -736,5 +785,44 @@
     query = el.value;
     var box = document.getElementById("cp-results");
     if (box) box.innerHTML = resultsHtml();
+  });
+
+  // ---- switching preset during a series: a picker on the match screen ----
+  // The hub's tabs are closed while a series is played; the car is put on again before each game, so a preset
+  // picked here is worn from the next game that loads.
+  function seriesFixture() {
+    var c = career();
+    if (!c || c.pendingMatch == null) return null;
+    var f = (c.fixtures || []).find(function (x) { return x.id === c.pendingMatch; });
+    return f && !f.spectating ? f : null;
+  }
+  if (typeof matchExitHtml === "function") {
+    var origMatchExit = matchExitHtml;
+    matchExitHtml = function () {
+      var html = origMatchExit.apply(this, arguments);
+      try {
+        var d = data();
+        if (!on() || !d || !d.on || !d.presets || d.presets.length < 2 || !seriesFixture()) return html;
+        if (html.indexOf('<div class="ml-actions">') < 0) return html;
+        var pick = '<div class="cp-series"><label>' + esc(tl("Car preset")) + ' <select class="sf-select" data-cp-series="1"' + (busy ? " disabled" : "") + ">" +
+          d.presets.map(function (p, i) {
+            return '<option value="' + i + '"' + (i === d.active ? " selected" : "") + ">" + esc(p.name) + "</option>";
+          }).join("") + "</select></label>" +
+          '<span class="cp-series-note">' + esc(tl("Worn from the next game that loads.")) + "</span></div>";
+        return html.replace('<div class="ml-actions">', pick + '<div class="ml-actions">');
+      } catch (e) {
+        console.error("[car-presets]", e);
+        return html;
+      }
+    };
+  }
+  document.addEventListener("change", function (ev) {
+    var el = ev.target;
+    if (!el || !el.dataset || !el.dataset.cpSeries || !on() || !data()) return;
+    var i = Number(el.value);
+    var d = data();
+    if (!(i >= 0 && i < d.presets.length) || i === d.active) return;
+    var name = d.presets[i].name;
+    save(function (n) { n.active = i; }, tl("{name} will be worn from the next game.", { name: name }));
   });
 })();

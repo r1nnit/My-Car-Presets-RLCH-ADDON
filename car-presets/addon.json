@@ -2,7 +2,7 @@
   "id": "car-presets",
   "name": "My Car Presets",
   "author": "r1nnit",
-  "version": "2.7.6",
+  "version": "2.8.0",
   "description": "A Presets tab for your own car: make up to 8 presets (decal, wheels, boost, trail, goal explosion, finishes, paints...), start from a pro's real look, and equip one for your career matches.",
   "game": "0.2.0-beta.35",
   "main": "main.js",
@@ -102,7 +102,11 @@
       "Only RLCS car designs: no colours.": "Seulement des designs RLCS : pas de couleurs.",
       "designs only": "designs seulement",
       "No colours in this look: yours are kept": "Pas de couleurs dans ce look : les tiennes sont gardees",
-      "My Car Presets": "Mes presets de voiture"
+      "My Car Presets": "Mes presets de voiture",
+      "Can't be painted": "Ne peut pas être peint",
+      "Car preset": "Preset de voiture",
+      "Worn from the next game that loads.": "Porté dès le prochain match chargé.",
+      "{name} will be worn from the next game.": "{name} sera porté dès le prochain match."
     }
   },
   "license": "MIT",

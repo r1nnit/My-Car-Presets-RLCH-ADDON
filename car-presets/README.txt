@@ -1,12 +1,16 @@
 My Car Presets - addon for RLC Hub Addon Manager
 ================================================
-Author: r1nnit   Version: 2.7.6   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
+Author: r1nnit   Version: 2.8.0   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
 
 - Adds a "Presets" tab (next to Setup) for YOUR OWN car.
 - Make up to 8 presets: decal, wheels, rocket boost, antenna, topper, paint finish, accent finish, engine audio,
   trail, goal explosion and player anthem, with a paint for each slot that takes one. Rename, duplicate, delete.
 - Equip one (the star). Before each career game, the game's own BakkesMod plugin puts the equipped preset on your
   car with BakkesMod's item mod, and gives you your own car back after. Only you see it.
+- During a series the hub's tabs are closed, so the match screen has a "Car preset" list: pick another preset
+  there and it's worn from the next game that loads (the car is put on again before each game). Between series,
+  use the Presets tab as usual. Only shown with at least two presets. Works alongside Sim the Rest 1.1.4 or later
+  (with an older Sim the Rest the list is refused during a match: update it).
 - Training drills (player careers) use the equipped preset too, and get it back after the drill restarts the course.
   Known limit: in training the items go on, but the preset's colours may not (drills run in free play).
 - Blue team / Orange team: a preset can be different on each team, like in Rocket League. What you set on the
@@ -20,6 +24,9 @@ Author: r1nnit   Version: 2.7.6   Game: RL Career Hub 0.2.0-beta.35   Career: ma
   (rocket-league.com), painted when RL Garage has the painted version. Only the pictures a preset shows are
   downloaded (needs internet), then kept on your PC in the app's data folder (car-presets-pictures).
   Turn them off with "Item pictures". About 1 item in 70 has no picture.
+- Paints: items that can't be painted (like the Alpha Boost, Gold Rush) show "Can't be painted" instead of a paint
+  list, and items that only come in some paints only offer those. This is read from the item's RL Garage page
+  (needs internet and "Item pictures" on) and kept for 30 days. If it can't be read, every paint is offered.
 - "From a pro": start a preset from a pro's real look. Search any pro (the pros of your career are listed first),
   see their looks and add one as a preset. Two sources: Matiyo's "Pro presets" addon (looks read from replays, most
   used first; its data file is read where it is, not copied or changed, and it does not have to be on in your save)

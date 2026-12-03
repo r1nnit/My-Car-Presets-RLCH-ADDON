@@ -13,6 +13,10 @@ Make your own car presets and wear them in your career matches. Adds a **Presets
 - **Colours**: a primary and an accent colour for each team, from Rocket League's own colour grids.
 - **★ From a pro**: start a preset from a real pro's look, with both teams and colours as they ran them.
   Search any pro; the pros of your career are listed first.
+- **Switch preset during a series**: the match screen has a **Car preset** list; the one you pick is worn from the
+  next game that loads. Between series, use the Presets tab as usual. (With Sim the Rest, use 1.1.4 or later.)
+- **Only real paints**: items that can't be painted (like the Alpha Boost) show *Can't be painted*, and items that only
+  come in some paints only offer those (read from RL Garage, kept for 30 days).
 - **Picture preview** of every item in the preset (can be turned off).
 - Can be added to a running career from the Setup tab.
 

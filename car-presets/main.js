@@ -132,6 +132,48 @@ module.exports = function (hub) {
     return lk.encode({ blue: b || ownB, orange: o || ownO });
   }
 
+  // ---- changing presets during a series ----
+  // The game refuses every hub call while a series is being played. The car is put on again before each game of a
+  // series (exportLocker), so this addon's own calls are let through: a preset equipped after game 1 is worn from
+  // game 2. Every other addon is still refused during a match, as before. The gate is shared with Sim the Rest
+  // (1.1.4 and later): each addon adds the calls it needs to hp.__matchAllow, and only one gate is put up.
+  const MATCH_CALLS = ["info", "save", "paints", "pictures", "setPictures", "pros", "pro", "addPro"];
+  try {
+    const safe = game("MATCH_SAFE");
+    const hp = global.__hubPlus;
+    if (safe && typeof safe.has === "function" && hp && typeof hp.runAction === "function") {
+      hp.__matchAllow = hp.__matchAllow || new Set();
+      MATCH_CALLS.forEach((a) => hp.__matchAllow.add("car-presets:" + a));
+      if (!hp.__matchGate && hp.__simRestGate) {
+        hub.log("Sim the Rest 1.1.3 or older holds the match lock: update it to change presets during a series");
+      } else if (!hp.__matchGate) {
+        // An older Sim the Rest loaded after this keeps its own calls working through this gate.
+        hp.__matchAllow.add("sim-rest:finish");
+        hp.__matchAllow.add("sim-rest:peek");
+        const realHas = safe.has;
+        safe.has = function (channel) {
+          return channel === "hubplus-call" || realHas.call(this, channel);
+        };
+        const run = hp.runAction;
+        hp.runAction = function (id, action) {
+          const state = game("state");
+          if (state && state.pendingMatch != null && !hp.__matchAllow.has(id + ":" + action)) {
+            const locked = game("MATCH_LOCKED"), snap = game("snapshot");
+            return Object.assign({ ok: false, error: typeof locked === "function" ? locked() : "A match is in progress.", locked: true },
+              typeof snap === "function" ? snap() : {});
+          }
+          return run.apply(this, arguments);
+        };
+        hp.__matchGate = true;
+        hp.__simRestGate = true;   // so an older Sim the Rest doesn't put a second gate over this one
+      }
+    } else {
+      hub.log("the match lock was not found: presets can only be changed between series");
+    }
+  } catch (e) {
+    hub.log("match lock: " + (e && e.message));
+  }
+
   // ---- before each career game: write locker.txt (the game writes an empty one while its Locker is off) ----
   try {
     hub.replace("main", "exportLocker", (prev) => function (match) {
@@ -395,7 +437,7 @@ module.exports = function (hub) {
       if (!href || !src) continue;
       const parts = href.split("/").filter(Boolean); // items, cat, [folder], slug
       const last = parts[parts.length - 1];
-      const entry = { last, src: src.startsWith("http") ? src : RLG + src };
+      const entry = { last, href, src: src.startsWith("http") ? src : RLG + src };
       if (!bySlug[last]) { bySlug[last] = entry; all.push(last); }
       if (parts.length > 3) byPath[parts[2] + "/" + last] = entry;
     }
@@ -454,6 +496,95 @@ module.exports = function (hub) {
     if (!buf) buf = await download(hit.src);
     return buf ? "data:image/png;base64," + buf.toString("base64") : null;
   }
+
+  // ---- which paints an item comes in (RL Garage item page, "Paintable" row) ----
+  // { paintable: false } for an item that can't be painted (like the Alpha Boost), { paintable: true, missing: [paint
+  // numbers it doesn't come in] } otherwise, null when it can't be told (then every paint is offered, as before).
+  const PAINT_DAYS = 30;
+  let paintStore = null;
+  function paintFile() { return path.join(cacheDir("lists"), "paints.json"); }
+  function paintMemo() {
+    if (!paintStore) {
+      try { paintStore = JSON.parse(fs.readFileSync(paintFile(), "utf8")) || {}; } catch (e) { paintStore = {}; }
+    }
+    return paintStore;
+  }
+  const paintKeyOf = (name) => String(name || "").toLowerCase().replace(/[^a-z]/g, "");
+  function readPaintable(text) {
+    const t = String(text || "").trim();
+    if (/^no\b/i.test(t)) return { paintable: false, missing: [] };
+    if (!/^yes\b/i.test(t)) return null;
+    const missing = [];
+    const m = t.match(/missing\s*:?\s*(.*)$/i);
+    if (m) {
+      for (const part of m[1].split(/,|\band\b/)) {
+        const i = PAINT_FILE.findIndex((f, n) => n > 0 && paintKeyOf(f) === paintKeyOf(part));
+        if (i > 0 && missing.indexOf(i) < 0) missing.push(i);
+      }
+    }
+    return { paintable: true, missing };
+  }
+  function paintInfo(slot, name, bodyName) {
+    const cat = CATS[slot];
+    if (!cat || !name) return Promise.resolve(null);
+    return readList(cat).then((list) => {
+      const hit = findItem(list, slot, name, bodyName);
+      if (!hit || !hit.href) return null;
+      const memo = paintMemo();
+      const known = memo[hit.href];
+      if (known && Date.now() - known.at < PAINT_DAYS * 864e5) return known.info;
+      return oneAtATime(async () => {
+        const again = paintMemo()[hit.href];
+        if (again && Date.now() - again.at < PAINT_DAYS * 864e5) return again.info;
+        const win = new electron.BrowserWindow({
+          show: false, width: 1280, height: 900,
+          webPreferences: { partition: "persist:car-presets-rlg", contextIsolation: true, nodeIntegration: false, sandbox: true }
+        });
+        try {
+          win.webContents.setAudioMuted(true);
+          win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+          await win.loadURL(RLG + hit.href);
+          let row = null;
+          for (let i = 0; i < 30 && row === null; i++) { // a "checking your browser" page can come first
+            row = await win.webContents.executeJavaScript(
+              "(function(){var b=document.body?document.body.innerText:'';var m=b.match(/(^|\\n)[ \\t]*Paintable[\\s:|]*((?:Yes|No)\\b[^\\n]*)/i);return m?m[2]:null})()", true);
+            if (row === null) await new Promise((r) => setTimeout(r, 400));
+          }
+          const info = readPaintable(row);
+          if (info) {
+            paintMemo()[hit.href] = { at: Date.now(), info };
+            fs.writeFileSync(paintFile(), JSON.stringify(paintMemo()), "utf8");
+          }
+          return info;
+        } finally {
+          if (!win.isDestroyed()) win.destroy();
+        }
+      });
+    });
+  }
+  // Paint info for the items of a preset. items: [{ key, slot, name }]
+  hub.action("paints", async (payload, state) => {
+    if (hub.data(state).pictures === false) return { save: false, paints: {} };
+    const lk = locker();
+    let bodyName = "";
+    try {
+      const f = game("drivenBody");
+      const body = typeof f === "function" ? f() : 0;
+      const b = body && lk ? (lk.items().body || []).find((x) => x[0] === body) : null;
+      bodyName = b ? b[1] : "";
+    } catch (e) { bodyName = ""; }
+    const out = {};
+    const items = Array.isArray(payload && payload.items) ? payload.items.slice(0, 12) : [];
+    for (const it of items) {
+      try {
+        out[it.key] = await paintInfo(String(it.slot), String(it.name || ""), bodyName);
+      } catch (e) {
+        hub.log("paints " + it.slot + " " + it.name + ": " + (e && e.message));
+        out[it.key] = null;
+      }
+    }
+    return { save: false, paints: out };
+  });
 
   // Pictures for the items of a preset (read only). items: [{ key, slot, name, paint }]
   hub.action("pictures", async (payload, state) => {
