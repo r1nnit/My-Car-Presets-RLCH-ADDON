@@ -618,6 +618,36 @@
     };
   }
 
+  // ---- follow the car in your garage ----
+  // The hub learns your car when a game loads. While this tab is open, ask every few seconds and redraw
+  // as soon as it changes (not while you are typing in a box, so nothing you type is lost).
+  var bodyAsking = false, bodyWaiting = 0;
+  function typing() {
+    var a = document.activeElement;
+    return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT"));
+  }
+  async function checkBody() {
+    if (bodyAsking || busy || tab !== TAB || !career() || !S || !S.carPresets) return;
+    if (document.hidden) return;
+    if (bodyWaiting && typing()) return;
+    var now = bodyWaiting;
+    if (!now) {
+      bodyAsking = true;
+      var res = null;
+      try { res = await hubPlus.call(ID, "body"); } catch (e) { res = null; }
+      bodyAsking = false;
+      if (!res || !res.ok || !res.result) return;
+      now = Number(res.result.body) || 0;
+      if (now === ownBody()) return;
+    }
+    if (typing()) { bodyWaiting = now; return; }
+    bodyWaiting = 0;
+    if (tab !== TAB || !S || !S.carPresets) return;
+    S.carPresets.ownBody = now;
+    render();
+  }
+  setInterval(checkBody, 3000);
+
   // ---- clicks ----
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest && ev.target.closest("[data-action]");

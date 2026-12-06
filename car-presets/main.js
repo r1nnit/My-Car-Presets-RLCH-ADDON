@@ -563,6 +563,14 @@ module.exports = function (hub) {
     });
   }
   // Paint info for the items of a preset. items: [{ key, slot, name }]
+  // The car in your garage, as the game's plugin last saw it (my_body.txt, written when a game loads).
+  // The Presets tab asks for it every few seconds, so the page follows a car change without waiting for a save.
+  hub.action("body", () => {
+    let body = 0;
+    try { const f = game("drivenBody"); body = typeof f === "function" ? f() : 0; } catch (e) { body = 0; }
+    return { save: false, body: body || 0 };
+  });
+
   hub.action("paints", async (payload, state) => {
     if (hub.data(state).pictures === false) return { save: false, paints: {} };
     const lk = locker();

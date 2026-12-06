@@ -1,6 +1,6 @@
 My Car Presets - addon for RLC Hub Addon Manager
 ================================================
-Author: r1nnit   Version: 2.8.0   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
+Author: r1nnit   Version: 2.8.1   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
 
 - Adds a "Presets" tab (next to Setup) for YOUR OWN car.
 - Make up to 8 presets: decal, wheels, rocket boost, antenna, topper, paint finish, accent finish, engine audio,
@@ -20,6 +20,8 @@ Author: r1nnit   Version: 2.8.0   Game: RL Career Hub 0.2.0-beta.35   Career: ma
   "Your own"). An accent colour needs a primary colour (here, or your own in the item mod). Wearing the club kit
   uses the club's colours instead.
 - A slot left on "Your own" keeps what you already drive. The body is the car in your Rocket League garage.
+  The hub learns that car when a game loads (a career match or a drill), and the Presets tab updates by itself
+  a few seconds later. Changing car in the garage shows up after the next game loads.
 - Preview: pictures of everything the preset puts on, with your garage body. They come from RL Garage
   (rocket-league.com), painted when RL Garage has the painted version. Only the pictures a preset shows are
   downloaded (needs internet), then kept on your PC in the app's data folder (car-presets-pictures).
