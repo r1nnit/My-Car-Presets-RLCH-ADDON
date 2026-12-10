@@ -31,8 +31,20 @@
 
   function on() { return typeof window.__hubPlusOn !== "function" || window.__hubPlusOn(ID); }
   function career() { return (S && S.career) || null; }
-  function data() { return (S && S.carPresets && S.carPresets.locker) || null; }
-  function ownBody() { return (S && S.carPresets && S.carPresets.ownBody) || 0; }
+  // In a career the presets come with the game's snapshot. In Kick Off (no career) they come from this addon's own
+  // calls, kept here because the game's snapshots there don't carry them.
+  var koCP = null;
+  function cpData() { return (S && S.carPresets) || (!career() ? koCP : null); }
+  function took(snap) {
+    if (!snap) return;
+    S = snap;
+    if (!career() && snap.carPresets) koCP = snap.carPresets;
+  }
+  function inKO() { return !career() && typeof preStep !== "undefined" && preStep === KO_STEP; }
+  function showing() { return (tab === TAB && !!career()) || inKO(); }
+  var KO_STEP = "ko-car";
+  function data() { var c = cpData(); return (c && c.locker) || null; }
+  function ownBody() { var c = cpData(); return (c && c.ownBody) || 0; }
   function fold(s) {
     s = String(s == null ? "" : s).toLowerCase();
     try { s = s.normalize("NFD").replace(/[̀-ͯ]/g, ""); } catch (e) { /* old engine */ }
@@ -92,7 +104,7 @@
     var res = await hubPlus.call(ID, "save", next);
     busy = false;
     if (res.ok) {
-      if (res.snapshot) S = res.snapshot;
+      took(res.snapshot);
       render();
       if (toast) showToast(toast);
     } else {
@@ -120,7 +132,7 @@
       showToast(tl("Could not load the item list."), "error");
     }
     catLoading = false;
-    if (tab === TAB) render();
+    if (showing()) render();
   }
 
   // ---- colours: Rocket League's swatch grids (team primary 10 x 7, accent 15 x 7) ----
@@ -262,7 +274,7 @@
   // ---- item pictures (RL Garage, through main.js) ----
   var picCache = {};   // key -> data URL | false (none) ; missing = not asked yet
   var picAsking = false;
-  function picsOn() { return !!(S && S.carPresets && S.carPresets.pictures); }
+  function picsOn() { var c = cpData(); return !!(c && c.pictures); }
   function picKey(slot, name, paint) { return slot + "|" + name + "|" + (paint || 0) + ((slot === "decal" || slot === "body") ? "|" + ownBody() : ""); }
   function wanted() {
     var c = current();
@@ -341,7 +353,7 @@
         (p.colors ? teamRows(team).map(function (r) { return chip(colorOf(p, r.key), tl(r.label)); }).join("") : esc(tl("Your own"))) + "</span></div>";
     }
     return '<div class="cp-preview">' +
-      '<div class="cp-sheet"><div class="cp-sheet-head"><div class="cp-sheet-title">' + esc(p.name) + (c_equipped(d, p) ? ' <span class="cp-equipped">&#9733; ' + esc(tl("Equipped")) + "</span>" : "") +
+      '<div class="cp-sheet"><div class="cp-sheet-head"><div class="cp-sheet-title">' + esc(p.name) + (c_equipped(d, p) && (!inKO() || d.on) ? ' <span class="cp-equipped">&#9733; ' + esc(inKO() ? tl("Worn in Kick Off") : tl("Equipped")) + "</span>" : "") +
         ' <span class="cp-team-badge cp-team-' + team + '">' + esc(tl(team === "blue" ? "Blue team" : "Orange team")) + "</span></div>" +
       '<label class="cp-check cp-small"><input type="checkbox" data-cp-pics' + (picsOn() ? " checked" : "") + "> " + esc(tl("Item pictures")) + "</label></div>" +
       sheet + "</div></div>";
@@ -476,14 +488,14 @@
       : tl("What you wear on the orange team. Changes here are for the orange team only.")) + "</span></div>";
     var head = '<div class="locker-name">' +
       '<input type="text" class="sf-text" id="cp-name" maxlength="32" value="' + esc(p.name) + '" aria-label="' + esc(tl("Preset name")) + '">' +
-      (equipped
-        ? '<span class="cp-equipped">&#9733; ' + esc(tl("Equipped")) + "</span>"
-        : '<button type="button" class="btn sm" data-action="cp-equip">' + esc(tl("Equip this preset")) + "</button>") +
+      (equipped && (!inKO() || d.on)
+        ? '<span class="cp-equipped">&#9733; ' + esc(inKO() ? tl("Worn in Kick Off") : tl("Equipped")) + "</span>"
+        : '<button type="button" class="btn sm" data-action="cp-equip">' + esc(inKO() ? tl("Wear it in Kick Off") : tl("Equip this preset")) + "</button>") +
       '<button type="button" class="btn ghost sm" data-action="cp-copy">' + esc(tl("Duplicate")) + "</button>" +
       (d.presets.length > 1 ? '<button type="button" class="btn sm cp-delete" data-action="cp-del">' + esc(tl("Delete this preset")) + "</button>" : "") +
       "</div>";
 
-    var options = '<div class="cp-options">' +
+    var options = inKO() ? "" : '<div class="cp-options">' +
       '<label class="cp-check"><input type="checkbox" data-cp-opt="on"' + (d.on ? " checked" : "") + "> " + esc(tl("Use my equipped preset in career matches")) + "</label>" +
       '<label class="cp-check"><input type="checkbox" data-cp-opt="clubKit"' + (d.clubKit ? " checked" : "") + "> " + esc(tl("Wear my club's colours and decal")) + "</label>" +
       "</div>";
@@ -491,16 +503,20 @@
     return fifaPanelHtml({
       title: esc(tl("Presets")),
       subtitle: statLineHtml([
-        { v: esc(d.presets[d.active].name), k: tl("Equipped") },
+        inKO() && !d.on ? { v: esc(tl("Your garage look")), k: tl("In Kick Off") } : { v: esc(d.presets[d.active].name), k: inKO() ? tl("Worn in Kick Off") : tl("Equipped") },
         { v: picked + "/" + cat.order.length, k: tl("Slots picked") },
-        { v: d.on ? esc(tl("On")) : esc(tl("Off")), k: tl("In career matches"), tone: d.on ? "" : "warn" }
+        { v: d.on ? esc(tl("On")) : esc(tl("Off")), k: inKO() ? tl("In Kick Off") : tl("In career matches"), tone: d.on ? "" : "warn" }
       ]),
       body: '<div class="ptabs locker-tabs">' + tabs + "</div>" + proPanelHtml() + previewHtml(d, p) + head + options + pickerHtml() +
         '<div class="locker-hint locker-body">' + esc(ownBody()
-          ? tl("Body: {body}, the car in your Rocket League garage. Career matches keep that body, so change it in the garage.", { body: nameOf("body", ownBody()) })
-          : tl("Body: the car in your Rocket League garage. Career matches keep that body, so change it in the garage.")) + "</div>" +
+          ? (inKO() ? tl("Body: {body}, the car in your Rocket League garage. Kick Off keeps that body, so change it in the garage.", { body: nameOf("body", ownBody()) })
+            : tl("Body: {body}, the car in your Rocket League garage. Career matches keep that body, so change it in the garage.", { body: nameOf("body", ownBody()) }))
+          : (inKO() ? tl("Body: the car in your Rocket League garage. Kick Off keeps that body, so change it in the garage.")
+            : tl("Body: the car in your Rocket League garage. Career matches keep that body, so change it in the garage."))) + "</div>" +
         teamTabs + '<table class="std locker-table"><tbody>' + rows + colorRowsHtml(p) + "</tbody></table>" +
-        '<div class="panel-note">' + esc(d.on
+        '<div class="panel-note">' + esc(inKO()
+          ? tl("Only you see it, and only in Kick Off games you play (not the ones you watch): the game's plugin puts the preset on with BakkesMod's item mod for each game and gives you your own car back after. A slot left on Your own keeps what you already drive.")
+          : d.on
           ? tl("Only you see it, and only in career matches: the game's plugin puts your equipped preset on with BakkesMod's item mod for each game and gives you your own car back after. A slot left on Your own keeps what you already drive.")
           : tl("Off: career matches leave your car as it is.")) + "</div>"
     });
@@ -576,6 +592,17 @@
     ".cp-team-badge.cp-team-blue{background:#2a6fd6}.cp-team-badge.cp-team-orange{background:#e8731c}" +
     ".cp-only{font-size:.72em;font-weight:600;padding:1px 6px;border-radius:999px;background:#e8731c;color:#fff;vertical-align:middle}" +
     ".cp-credit{font-size:.72em;opacity:.45;margin-top:6px}" +
+    ".cp-ko-wrap{width:min(92vw,1500px);display:flex;flex-direction:column;max-height:calc(100vh - 110px)}" +
+    ".cp-ko-box{flex:1;min-height:0;max-height:calc(100vh - 170px);color:var(--text)}" +
+    ".cp-ko-use{background:var(--panel-2);color:var(--text);border-radius:10px;padding:12px 14px;margin-bottom:10px}" +
+    ".cp-ko-k{font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}" +
+    ".cp-ko-chips{display:flex;flex-wrap:wrap;gap:8px}" +
+    ".cp-ko-chip{border:2px solid transparent;border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer;" +
+      "background:var(--raise,rgba(127,127,127,.15));color:var(--raise-ink,inherit)}" +
+    ".cp-ko-chip:hover{border-color:var(--accent)}" +
+    ".cp-ko-chip.on{background:var(--accent);color:var(--accent-ink,#fff);border-color:var(--accent)}" +
+    ".cp-ko-src{margin-top:10px;font-size:.85em;opacity:.8;display:flex;align-items:center;gap:10px;flex-wrap:wrap}" +
+
     "";
   document.head.appendChild(css);
 
@@ -609,7 +636,7 @@
   if (typeof placeCar3d === "function") {
     var origPlace = placeCar3d;
     placeCar3d = function () {
-      if (tab === TAB && career()) {
+      if (showing()) {
         restoreScroll();
         setTimeout(askPictures, 0);
         setTimeout(askPaints, 0);
@@ -627,7 +654,7 @@
     return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT"));
   }
   async function checkBody() {
-    if (bodyAsking || busy || tab !== TAB || !career() || !S || !S.carPresets) return;
+    if (bodyAsking || busy || !showing() || !cpData()) return;
     if (document.hidden) return;
     if (bodyWaiting && typing()) return;
     var now = bodyWaiting;
@@ -642,8 +669,8 @@
     }
     if (typing()) { bodyWaiting = now; return; }
     bodyWaiting = 0;
-    if (tab !== TAB || !S || !S.carPresets) return;
-    S.carPresets.ownBody = now;
+    if (!showing() || !cpData()) return;
+    cpData().ownBody = now;
     render();
   }
   setInterval(checkBody, 3000);
@@ -653,6 +680,8 @@
     var el = ev.target.closest && ev.target.closest("[data-action]");
     if (!el || !on()) return;
     var a = el.dataset.action;
+    if (a === "cp-ko-open") { ev.preventDefault(); ev.stopPropagation(); koOpen(); return; }
+    if (a === "cp-ko-reset") { ev.preventDefault(); ev.stopPropagation(); koReset(); return; }
     if (a.indexOf("cp-") !== 0 || !data()) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -675,7 +704,7 @@
       hubPlus.call(ID, "addPro", { key: el.dataset.key, id: el.dataset.id }).then(function (res) {
         busy = false;
         if (res.ok) {
-          if (res.snapshot) S = res.snapshot;
+          took(res.snapshot);
           shown = res.result && res.result.index != null ? res.result.index : data().presets.length - 1;
           pro = null;
           pick = null;
@@ -739,7 +768,18 @@
       });
       return;
     }
-    if (a === "cp-equip") { save(function (d) { d.active = i; }, tl("Equipped: {name}.", { name: c.preset.name })); return; }
+    if (a === "cp-equip") {
+      if (inKO()) { save(function (d) { d.on = true; d.active = i; }, tl("Worn in Kick Off: {name}.", { name: c.preset.name })); return; }
+      save(function (d) { d.active = i; }, tl("Equipped: {name}.", { name: c.preset.name }));
+      return;
+    }
+    if (a === "cp-ko-use") {
+      var ui = Number(el.dataset.i);
+      if (ui < 0) { save(function (d) { d.on = false; }, tl("Kick Off: your garage look.")); return; }
+      shown = ui;
+      save(function (d) { d.on = true; d.active = ui; }, tl("Worn in Kick Off: {name}.", { name: data().presets[ui].name }));
+      return;
+    }
     if (a === "cp-new") {
       var n = data().presets.length;
       shown = n;
@@ -774,7 +814,7 @@
     var i = current().index;
     if (el.hasAttribute && el.hasAttribute("data-cp-pics")) {
       var onNow = !!el.checked;
-      hubPlus.call(ID, "setPictures", { on: onNow }).then(function (r) { if (r.ok && r.snapshot) S = r.snapshot; render(); });
+      hubPlus.call(ID, "setPictures", { on: onNow }).then(function (r) { if (r.ok && r.snapshot) took(r.snapshot); render(); });
       return;
     }
     if (el.dataset.cpPaint) {
@@ -816,6 +856,122 @@
     var box = document.getElementById("cp-results");
     if (box) box.innerHTML = resultsHtml();
   });
+
+
+  // ---- Kick Off (RL Career Hub 0.2.0-beta.38): a "My car" tile in its match menu, and a screen of its own ----
+  // Kick Off has no save: its presets are the ones of the last career you loaded with this addon, or Kick Off's own
+  // copy once you change one here (main.js keeps them in a file). What you pick is worn only in Kick Off games you play.
+  var koLoading = false;
+  async function koLoad() {
+    if (koLoading) return;
+    koLoading = true;
+    var res = null;
+    try { res = await hubPlus.call(ID, "kickoff", {}); } catch (e) { res = null; }
+    koLoading = false;
+    if (res && res.ok && res.snapshot) took(res.snapshot);
+    else showToast((res && res.error) || tl("Could not load your presets."), "error");
+    if (inKO()) render();
+  }
+  function koOpen() {
+    shown = null; pick = null; team = "blue";
+    try { if (typeof koGo === "function") koGo(KO_STEP); else { preStep = KO_STEP; render(); } } catch (e) { console.error("[car-presets]", e); }
+    koLoad();
+  }
+  async function koReset() {
+    if (busy) return;
+    busy = true;
+    var res = null;
+    try { res = await hubPlus.call(ID, "koReset", {}); } catch (e) { res = null; }
+    busy = false;
+    shown = null;
+    if (res && res.ok) { took(res.snapshot); showToast(tl("Kick Off uses your last career's presets again.")); }
+    else showToast((res && res.error) || tl("Could not save."), "error");
+    render();
+  }
+  var CAR_ICON = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M14 60l7-17c2-5 6-8 11-8h30c5 0 9 2 12 6l9 13 6 2c3 1 5 4 5 7v6c0 2-2 4-4 4h-6a11 11 0 0 1-22 0H38a11 11 0 0 1-22 0h-3c-2 0-4-2-4-4v-6c0-3 2-6 5-7z" fill="currentColor"/>' +
+    '<circle cx="27" cy="73" r="6" fill="var(--panel-2)"/><circle cx="73" cy="73" r="6" fill="var(--panel-2)"/><path d="M36 43h22v11H30z" fill="var(--panel-2)" opacity=".55"/></svg>';
+  function koScreenHtml() {
+    var c = cpData(), d = data();
+    var info = c && c.kickoff;
+    var body;
+    if (!d) {
+      if (!koLoading && !koCP) setTimeout(koLoad, 0);
+      body = '<div class="panel-note">' + esc(tl("Loading your presets...")) + "</div>";
+    } else {
+      var chips = '<button type="button" class="cp-ko-chip' + (!d.on ? " on" : "") + '" data-action="cp-ko-use" data-i="-1">' + esc(tl("Your garage look")) + "</button>" +
+        d.presets.map(function (p, i) {
+          return '<button type="button" class="cp-ko-chip' + (d.on && d.active === i ? " on" : "") + '" data-action="cp-ko-use" data-i="' + i + '">' + esc(p.name) + "</button>";
+        }).join("");
+      var src = !info || (!info.own && !info.last)
+        ? tl("You have no career presets yet: these are Kick Off's own.")
+        : info.own
+        ? tl("Kick Off's own presets: you changed them here. Your careers are not changed.")
+        : info.club
+        ? tl("The presets of your last career ({club}). Change one here and Kick Off gets its own copy: your careers are not changed.", { club: info.club })
+        : tl("The presets of your last career. Change one here and Kick Off gets its own copy: your careers are not changed.");
+      body = '<div class="cp-ko-use"><div class="cp-ko-k">' + esc(tl("The car you drive in Kick Off")) + '</div><div class="cp-ko-chips">' + chips + "</div>" +
+        '<div class="cp-ko-src">' + esc(src) + (info && info.own && info.last
+          ? ' <button type="button" class="btn ghost sm" data-action="cp-ko-reset">' + esc(tl("Use my last career's presets again")) + "</button>" : "") + "</div></div>" +
+        presetsHtml();
+    }
+    var crumb = typeof koCrumb === "function" ? koCrumb(esc(tl("My car")))
+      : '<div class="pm-crumb"><span class="pm-crumb-a">' + esc(tl("Kick Off")) + "</span></div>";
+    var back = typeof preBackHtml === "function" ? preBackHtml("ko-menu") : "";
+    return '<div class="pm ko cp-ko"><div class="ko-wrap cp-ko-wrap">' + crumb + '<div class="cp-scroll cp-ko-box">' + body + "</div></div>" +
+      '<div class="pre-keys">' + back + "</div></div>";
+  }
+  try {
+    if (typeof KO_STEPS !== "undefined" && Array.isArray(KO_STEPS) && KO_STEPS.indexOf(KO_STEP) < 0) KO_STEPS.push(KO_STEP);
+  } catch (e) { /* the game has no Kick Off */ }
+  if (typeof koHtml === "function") {
+    var origKoHtml = koHtml;
+    koHtml = function () {
+      if (preStep === KO_STEP && !career()) {
+        try {
+          if (typeof koInit === "function") koInit();
+          var box = document.querySelector && document.querySelector(".cp-ko-box");
+          keepScroll = box ? box.scrollTop : 0;
+          return koScreenHtml() + (typeof koOverlayHtml === "function" ? koOverlayHtml() : "");
+        } catch (e) { console.error("[car-presets]", e); }
+      }
+      return origKoHtml.apply(this, arguments);
+    };
+  }
+  if (typeof koMenuHtml === "function" && typeof mpTileHtml === "function") {
+    var origKoMenu = koMenuHtml;
+    koMenuHtml = function () {
+      var html = origKoMenu.apply(this, arguments);
+      try {
+        if (html.indexOf('data-action="cp-ko-open"') >= 0) return html;
+        var tile = mpTileHtml({ label: tl("My car"), icon: CAR_ICON, action: "cp-ko-open" });
+        var at = html.indexOf('<button class="mp-tile" data-action="ko-teams"');
+        return at < 0 ? html : html.slice(0, at) + tile + html.slice(at);
+      } catch (e) { console.error("[car-presets]", e); return html; }
+    };
+  }
+  if (typeof koAfterRender === "function") {
+    var origKoAfter = koAfterRender;
+    koAfterRender = function () {
+      var out = origKoAfter.apply(this, arguments);
+      if (inKO()) {
+        restoreScroll();
+        var box = document.querySelector(".cp-ko-box");
+        if (box && keepScroll) box.scrollTop = keepScroll;
+        setTimeout(askPictures, 0);
+        setTimeout(askPaints, 0);
+      }
+      return out;
+    };
+  }
+  // Esc on this screen: back to Kick Off's match menu (not while a box or list is open).
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape" || !inKO() || !on()) return;
+    if (pick || colorPick || pro) { pick = null; colorPick = null; pro = null; ev.preventDefault(); ev.stopImmediatePropagation(); render(); return; }
+    if (typing()) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    if (typeof koGo === "function") koGo("ko-menu"); else { preStep = "ko-menu"; render(); }
+  }, true);
 
   // ---- switching preset during a series: a picker on the match screen ----
   // The hub's tabs are closed while a series is played; the car is put on again before each game, so a preset

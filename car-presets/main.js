@@ -4,10 +4,14 @@
 // game's Locker does it; that Locker is switched off in 0.2.0-beta.35).
 // Bots, pro presets and other addons are not touched. Everything replaced here only runs for saves
 // that picked this addon.
+// Kick Off (RL Career Hub 0.2.0-beta.38) has no save, and RLC Hub Addon Manager runs no addon there. Its presets are
+// kept in a file of their own (car-presets-kickoff.json, next to the saves): the presets of the last career you loaded,
+// or Kick Off's own copy once you change them there. Your careers are never changed from Kick Off.
 const fs = require("fs");
 const path = require("path");
 
 module.exports = function (hub) {
+  const electron = hub.electron || require("electron");
   // ---- the game's own pieces (read, never changed) ----
   function game(name) {
     try { return hub.get("main", name); } catch (e) { return undefined; }
@@ -23,9 +27,18 @@ module.exports = function (hub) {
     return lockerMod;
   }
 
+  // ---- where the presets are: the career's save, or the Kick Off file (see "Kick Off" below) ----
+  const isCareer = (state) => !!state && typeof state === "object" && !state.kickoff &&
+    Array.isArray(state.teams) && Array.isArray(state.players);
+  let koCur = null;   // Kick Off's presets while one of its calls or one of its games uses them
+  function holder(state) {
+    if (isCareer(state)) return hub.data(state);
+    return koCur || koHolder();   // koCur is set only for the length of a Kick Off call or game
+  }
+
   // ---- data in the save: { on, clubKit, active, presets: [{ name, items: { slot: { id, paint } } }] } ----
   function mine(state) {
-    const d = hub.data(state);
+    const d = holder(state);
     const lk = locker();
     if (!lk) return d.locker || { on: true, clubKit: false, active: 0, presets: [{ name: "Car 1", items: {} }] };
     d.locker = lk.normalize(d.locker); // fills a save that never had this addon, drops unknown items
@@ -71,7 +84,7 @@ module.exports = function (hub) {
     return Object.keys(out).length ? out : null;
   }
   function orangeOf(state) {
-    const d = hub.data(state);
+    const d = holder(state);
     if (!Array.isArray(d.orange)) d.orange = [];
     return d.orange;
   }
@@ -87,7 +100,7 @@ module.exports = function (hub) {
     return copy;
   }
   function colorsOf(state) {
-    const d = hub.data(state);
+    const d = holder(state);
     if (!Array.isArray(d.colors)) d.colors = [];
     return d.colors;
   }
@@ -292,8 +305,8 @@ module.exports = function (hub) {
   wrapDrills();
 
   // ---- data for the game window ----
-  hub.onSnapshot((snap, state) => {
-    wrapDrills();   // the drills are made once the game has started: wrap them as soon as they exist
+  // The window's view of a set of presets (used for careers and for Kick Off).
+  function viewOf(state) {
     const lk = locker();
     let body = 0;
     try { const f = game("drivenBody"); body = typeof f === "function" ? f() : 0; } catch (e) { body = 0; }
@@ -314,16 +327,189 @@ module.exports = function (hub) {
         } else p.orange = null;
       });
     }
-    snap.carPresets = {
-      locker: view,
-      ownBody: body || 0,
-      pictures: hub.data(state).pictures !== false
-    };
+    return { locker: view, ownBody: body || 0, pictures: holder(state).pictures !== false };
+  }
+  hub.onSnapshot((snap, state) => {
+    try { koRemember(state); } catch (e) { hub.log("kick off: " + (e && e.message)); }
+    wrapDrills();   // the drills are made once the game has started: wrap them as soon as they exist
+    snap.carPresets = viewOf(state);
   });
+
+  // ---- Kick Off ----
+  // Kick Off has no save, and RLC Hub Addon Manager runs no addon in it (on purpose). So this part keeps its own file:
+  //   last: the presets of the last career you loaded with this addon (copied each time that career is shown),
+  //   own:  Kick Off's own copy, made the first time you change a preset in Kick Off (your careers are not changed),
+  //   use:  what the car you drive wears in Kick Off: { on: false } = your garage look, or the preset { active }.
+  // Kick Off's screens call this addon's actions with no career loaded; they are answered here from that file.
+  const actions = {};
+  function act(name, fn) { actions[name] = fn; hub.action(name, fn); }
+  function koFile() { return path.join(electron.app.getPath("userData"), "car-presets-kickoff.json"); }
+  let koData = null;
+  function koStore() {
+    if (koData) return koData;
+    try { koData = JSON.parse(fs.readFileSync(koFile(), "utf8")); } catch (e) { koData = null; }
+    if (!koData || typeof koData !== "object") koData = {};
+    return koData;
+  }
+  function koWrite() {
+    try { fs.writeFileSync(koFile(), JSON.stringify(koData || {}), "utf8"); } catch (e) { hub.log("kick off file: " + (e && e.message)); }
+  }
+  const copyOf = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+  // The presets part of a set (not what is worn): to tell Kick Off's copy from the last career's.
+  function sigOf(x) {
+    if (!x || !x.locker) return "";
+    const n = (x.locker.presets || []).length;
+    const pad = (a) => { const o = (Array.isArray(a) ? a : []).slice(0, n); while (o.length < n) o.push(null); return o.map((v) => v || null); };
+    return JSON.stringify({ p: x.locker.presets || [], t: x.locker.title || null, c: pad(x.colors), o: pad(x.orange) });
+  }
+  // Kick Off's presets as one set, shaped like a save's: { locker, colors, orange, pictures }.
+  function koHolder() {
+    const lk = locker();
+    const st = koStore();
+    const src = st.own || st.last || null;
+    const h = {
+      locker: src && src.locker ? copyOf(src.locker) : null,
+      colors: copyOf((src && src.colors) || []),
+      orange: copyOf((src && src.orange) || []),
+      pictures: st.pictures !== false
+    };
+    if (lk) h.locker = lk.normalize(h.locker);
+    else if (!h.locker) h.locker = { on: false, clubKit: false, active: 0, presets: [{ name: "Car 1", items: {} }] };
+    const use = st.use || {};
+    h.locker.on = !!use.on;
+    h.locker.clubKit = false;   // Kick Off has its own Kits screen; your car wears the preset's own colours
+    const n = h.locker.presets.length;
+    h.locker.active = Number.isInteger(use.active) && use.active >= 0 && use.active < n ? use.active : 0;
+    return h;
+  }
+  // After a Kick Off call: what is worn goes to "use"; presets that differ from the last career's become Kick Off's own.
+  function koSave(h) {
+    const st = koStore();
+    st.use = { on: !!h.locker.on, active: h.locker.active || 0 };
+    st.pictures = h.pictures !== false;
+    const set = { locker: Object.assign(copyOf(h.locker), { on: true, active: 0 }), colors: copyOf(h.colors || []), orange: copyOf(h.orange || []) };
+    const base = st.own || st.last || null;
+    if (sigOf(set) !== sigOf(base)) st.own = set;
+    koWrite();
+  }
+  // Each time a career with this addon is shown: its presets become "the last career's".
+  let koLastSig = null;
+  function koRemember(state) {
+    if (!isCareer(state)) return;
+    const d = hub.data(state);
+    if (!d.locker) return;
+    const set = { locker: Object.assign(copyOf(d.locker), { on: true, active: 0 }), colors: copyOf(d.colors || []), orange: copyOf(d.orange || []) };
+    let club = "";
+    try { const t = hub.engine.teamById(state, state.userTeamId); club = t ? t.name : ""; } catch (e) { club = ""; }
+    const sig = sigOf(set) + "|" + club;
+    if (sig === koLastSig) return;
+    koLastSig = sig;
+    const st = koStore();
+    const was = st.last ? sigOf(st.last) + "|" + (st.last.club || "") : null;
+    if (was === sig) return;
+    st.last = Object.assign(set, { club, at: Date.now() });
+    koWrite();
+  }
+  function koView() {
+    const st = koStore();
+    const v = viewOf(null);
+    v.kickoff = { own: !!st.own, last: !!st.last, club: (st.last && st.last.club) || "" };
+    return v;
+  }
+  act("kickoff", () => ({ done: true }));   // Kick Off's screen opening: just answers with its presets
+  act("koReset", () => {                   // back to the last career's presets (Kick Off's own copy is dropped)
+    const st = koStore();
+    st.own = null;
+    koWrite();
+    koCur = koHolder();
+    return { done: true };
+  });
+
+  // Let this addon's calls through when no career is loaded (Kick Off): answered from Kick Off's file.
+  try {
+    const hp = global.__hubPlus;
+    if (hp && typeof hp.runAction === "function" && !hp.__carPresetsKickoff) {
+      const run = hp.runAction;
+      hp.runAction = async function (id, action, payload) {
+        if (id !== "car-presets" || isCareer(game("state"))) return run.apply(this, arguments);
+        const fn = actions[action];
+        if (!fn) return { ok: false, error: "unknown action " + id + "/" + action };
+        koCur = koHolder();
+        try {
+          const result = await fn(payload, null);
+          if (result && result.save === false) return { ok: true, result, snapshot: null };
+          koSave(koCur);
+          const snapFn = game("snapshot");
+          const snap = typeof snapFn === "function" ? snapFn() : {};
+          snap.carPresets = koView();
+          return { ok: true, result, snapshot: snap };
+        } catch (e) {
+          hub.log("kick off " + action + ": " + (e && e.stack || e));
+          return { ok: false, error: String((e && e.message) || e) };
+        } finally {
+          koCur = null;
+        }
+      };
+      hp.__carPresetsKickoff = true;
+    } else if (!hp || typeof hp.runAction !== "function") {
+      hub.log("Kick Off: the addon calls were not found, its My car screen can't save");
+    }
+  } catch (e) {
+    hub.log("kick off calls: " + (e && e.message));
+  }
+
+  // Before each Kick Off game: put the preset on the car you drive (not when you watch: the game marks that game
+  // "spectating", and codeFor leaves it alone). hub.set, because the Manager runs no addon in Kick Off.
+  try {
+    const prevExport = game("exportLocker");
+    if (typeof prevExport === "function") {
+      hub.set("main", "exportLocker", function (match) {
+        const state = game("state");
+        const result = prevExport.apply(this, arguments);
+        if (!state || !state.kickoff || game("LOCKER_READY") || !match) return result;
+        try {
+          const fileOf = game("bmDataFile");
+          const file = typeof fileOf === "function" ? fileOf("locker.txt") : null;
+          if (!file) return result;
+          koCur = koHolder();
+          let code = "";
+          try { code = codeFor(state, match); } catch (e) { hub.log("kick off code not made: " + e.message); code = ""; }
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, code + "\n", "utf8");
+          if (code) hub.log("Kick Off: your preset is ready for this game");
+        } catch (e) {
+          hub.log("kick off locker.txt: " + (e && e.message));
+        } finally {
+          koCur = null;
+        }
+        return result;
+      });
+    }
+    const prevLoad = game("lockerBeforeLoad");
+    if (typeof prevLoad === "function") {
+      hub.set("main", "lockerBeforeLoad", async function () {
+        const state = game("state");
+        if (!state || !state.kickoff || game("LOCKER_READY")) return prevLoad.apply(this, arguments);
+        const use = koStore().use;
+        if (!use || !use.on) return false;
+        const send = game("rconSend");
+        if (typeof send !== "function") return false;
+        try {
+          await send(["rcon_refresh_allowed", "rlcareer_locker"], 3000);
+          return true;
+        } catch (e) {
+          hub.log("Kick Off: plugin not reached before the load: " + (e.code || e.message));
+          return false;
+        }
+      });
+    }
+  } catch (e) {
+    hub.log("could not set up Kick Off: " + (e && e.message));
+  }
 
   // ---- actions the game window calls ----
   // Item list (read only).
-  hub.action("info", () => {
+  act("info", () => {
     const lk = locker();
     if (!lk) throw new Error("The game's item list was not found.");
     return {
@@ -336,16 +522,17 @@ module.exports = function (hub) {
   });
 
   // Save the whole set of presets (the window sends it back after each change).
-  hub.action("save", (payload, state) => {
+  act("save", (payload, state) => {
     const lk = locker();
     if (!lk) throw new Error("The game's item list was not found.");
     const list = payload && Array.isArray(payload.presets) ? payload.presets : [];
     const cols = list.map((p) => cleanColors(p && p.colors));
     const ors = list.map((p) => cleanOrange(p && p.orange));
     const data = lk.normalize(payload);
-    hub.data(state).locker = data;
-    hub.data(state).colors = cols.slice(0, data.presets.length);
-    hub.data(state).orange = ors.slice(0, data.presets.length);
+    const h = holder(state);
+    h.locker = data;
+    h.colors = cols.slice(0, data.presets.length);
+    h.orange = ors.slice(0, data.presets.length);
     return { done: true };
   });
 
@@ -360,7 +547,6 @@ module.exports = function (hub) {
   const PAINT_FILE = ["", "Crimson", "Lime", "Black", "SkyBlue", "Cobalt", "BurntSienna", "ForestGreen", "Purple", "Pink",
     "Orange", "Grey", "TitaniumWhite", "Saffron", "Gold", "RoseGold", "WhiteGold", "Onyx", "Platinum"];
   const LIST_DAYS = 7;
-  const electron = hub.electron || require("electron");
 
   function cacheDir(sub) {
     const dir = path.join(electron.app.getPath("userData"), "car-presets-pictures", sub || "");
@@ -565,14 +751,14 @@ module.exports = function (hub) {
   // Paint info for the items of a preset. items: [{ key, slot, name }]
   // The car in your garage, as the game's plugin last saw it (my_body.txt, written when a game loads).
   // The Presets tab asks for it every few seconds, so the page follows a car change without waiting for a save.
-  hub.action("body", () => {
+  act("body", () => {
     let body = 0;
     try { const f = game("drivenBody"); body = typeof f === "function" ? f() : 0; } catch (e) { body = 0; }
     return { save: false, body: body || 0 };
   });
 
-  hub.action("paints", async (payload, state) => {
-    if (hub.data(state).pictures === false) return { save: false, paints: {} };
+  act("paints", async (payload, state) => {
+    if (holder(state).pictures === false) return { save: false, paints: {} };
     const lk = locker();
     let bodyName = "";
     try {
@@ -595,8 +781,8 @@ module.exports = function (hub) {
   });
 
   // Pictures for the items of a preset (read only). items: [{ key, slot, name, paint }]
-  hub.action("pictures", async (payload, state) => {
-    if (hub.data(state).pictures === false) return { save: false, pics: {} };
+  act("pictures", async (payload, state) => {
+    if (holder(state).pictures === false) return { save: false, pics: {} };
     const lk = locker();
     let bodyName = "";
     try {
@@ -618,8 +804,8 @@ module.exports = function (hub) {
     return { save: false, pics: out };
   });
 
-  hub.action("setPictures", (payload, state) => {
-    hub.data(state).pictures = !!(payload && payload.on);
+  act("setPictures", (payload, state) => {
+    holder(state).pictures = !!(payload && payload.on);
     return { done: true };
   });
 
@@ -702,7 +888,7 @@ module.exports = function (hub) {
   }
 
   // Search the pros (read only). An empty search lists the pros of this career.
-  hub.action("pros", (payload, state) => {
+  act("pros", (payload, state) => {
     const all = pros();
     const q = fold(payload && payload.q);
     let keys;
@@ -710,7 +896,7 @@ module.exports = function (hub) {
       keys = Object.keys(all).filter((k) => k.indexOf(q) >= 0 || fold(all[k].name).indexOf(q) >= 0)
         .sort((a, b) => (a.indexOf(q) === 0 ? 0 : 1) - (b.indexOf(q) === 0 ? 0 : 1) || a.localeCompare(b));
     } else {
-      const inCareer = new Set((state.players || []).map((p) => fold(p.name)));
+      const inCareer = new Set(((state && state.players) || []).map((p) => fold(p.name)));
       keys = Object.keys(all).filter((k) => inCareer.has(k)).sort();
     }
     return {
@@ -726,7 +912,7 @@ module.exports = function (hub) {
   });
 
   // One pro's looks: replay looks most used first, then the game's RLCS designs, newest first (read only).
-  hub.action("pro", (payload) => {
+  act("pro", (payload) => {
     const p = pros()[String(payload && payload.key)];
     if (!p) throw new Error("Pro not found.");
     const replays = p.looks.filter((x) => x.source === "replays").slice(0, 12);
@@ -742,7 +928,7 @@ module.exports = function (hub) {
   });
 
   // Add one of a pro's looks as a new preset of yours.
-  hub.action("addPro", (payload, state) => {
+  act("addPro", (payload, state) => {
     const lk = locker();
     if (!lk) throw new Error("The game's item list was not found.");
     const p = pros()[String(payload && payload.key)];
@@ -754,8 +940,8 @@ module.exports = function (hub) {
     const items = {};
     for (const k of Object.keys(look.items)) items[k] = { id: look.items[k].id, paint: look.items[k].paint };
     data.presets.push({ name: String((p.name || payload.key) + " " + (x.body || "")).trim().slice(0, 32), items });
-    hub.data(state).locker = lk.normalize(data);
-    const index = hub.data(state).locker.presets.length - 1;
+    holder(state).locker = lk.normalize(data);
+    const index = holder(state).locker.presets.length - 1;
     const cols = colorsOf(state);
     const ors = orangeOf(state);
     while (cols.length < index) cols.push(null);

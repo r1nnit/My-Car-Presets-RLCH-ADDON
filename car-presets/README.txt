@@ -1,6 +1,6 @@
 My Car Presets - addon for RLC Hub Addon Manager
 ================================================
-Author: r1nnit   Version: 2.8.1   Game: RL Career Hub 0.2.0-beta.38   Career: manager and player careers
+Author: r1nnit   Version: 2.9.0   Game: RL Career Hub 0.2.0-beta.38   Career: manager and player careers
 
 - Adds a "Presets" tab (next to Setup) for YOUR OWN car.
 - Make up to 8 presets: decal, wheels, rocket boost, antenna, topper, paint finish, accent finish, engine audio,
@@ -40,6 +40,13 @@ Author: r1nnit   Version: 2.8.1   Game: RL Career Hub 0.2.0-beta.38   Career: ma
 - Bots, the hub's pro presets and the "Pro presets" addon are not touched.
 - Needs BakkesMod (with its item mod) like the rest of the hub's in-game features.
 - Saved in the career (state.hubPlusData["car-presets"]). Can be added to a running career from the Setup tab.
+- Kick Off (new in 2.9, RL Career Hub 0.2.0-beta.38): Kick Off's match menu gets a "My car" tile. Pick "Your garage
+  look" or one of your presets for the car you drive in Kick Off games you play (not the ones you watch); it goes on
+  the same way as in a career match. Kick Off has no save, so it starts with the presets of the last career you loaded
+  with this addon. Change one there (the full editor, From a pro included) and Kick Off gets its own copy: your
+  careers are not changed. "Use my last career's presets again" drops that copy. Kept in car-presets-kickoff.json in
+  RLC Hub Addon Manager's data folder. RLC Hub Addon Manager runs no addon in Kick Off matches; this addon only puts
+  your car on there, nothing else.
 
 Credits: pro looks come from RLCareerProPresets by Matiyo (MIT license, https://github.com/Managone/RLCareerProPresets),
 read from the "Pro presets" addon, and RL Career Hub's own pro presets (RLCS car designs). Colour swatches
@@ -48,3 +55,10 @@ read from the "Pro presets" addon, and RL Career Hub's own pro presets (RLCS car
 Install: put the "car-presets" folder in Documents\RLC Hub Addon Manager\addons, restart RLC Hub Addon Manager,
 then turn "My Car Presets" on when you create a new career (or add it to a save from the Setup tab).
 Problems are written to addons\_hubplus.log.
+
+Update from an older version: close RLC Hub Addon Manager, delete the old "car-presets" folder in
+Documents\RLC Hub Addon Manager\addons, put the new one in its place and start it again. Your presets are saved in
+your careers, so nothing is lost. Load one of your careers once: from then on Kick Off's "My car" tile offers its presets.
+
+Changes in 2.9.0
+- A "My car" tile in Kick Off: wear one of your presets in Kick Off games you play.
