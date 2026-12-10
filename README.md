@@ -1,6 +1,6 @@
 # My Car Presets — an RLC Hub Addon Manager addon
 
-By **r1nnit** · for RL Career Hub 0.2.0-beta.35 · manager and player careers · MIT license
+By **r1nnit** · for RL Career Hub 0.2.0-beta.38 · manager and player careers · MIT license
 
 Make your own car presets and wear them in your career matches. Adds a **Presets** tab next to Setup.
 

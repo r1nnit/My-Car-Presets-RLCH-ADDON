@@ -1,6 +1,6 @@
 My Car Presets - addon for RLC Hub Addon Manager
 ================================================
-Author: r1nnit   Version: 2.8.1   Game: RL Career Hub 0.2.0-beta.35   Career: manager and player careers
+Author: r1nnit   Version: 2.8.1   Game: RL Career Hub 0.2.0-beta.38   Career: manager and player careers
 
 - Adds a "Presets" tab (next to Setup) for YOUR OWN car.
 - Make up to 8 presets: decal, wheels, rocket boost, antenna, topper, paint finish, accent finish, engine audio,
